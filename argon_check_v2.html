@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>アルゴン納入チェッカー</title>
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Arチェッカー">
+<meta name="theme-color" content="#00c2ff">
+<style>
+  :root {
+    --bg: #0f1923; --surface: #1a2636; --surface2: #223044;
+    --accent: #00c2ff; --accent2: #0077aa;
+    --ok: #00e096; --danger: #ff4d4d;
+    --text: #e8f0f8; --text2: #7a9bb8; --border: #2a3f55;
+    --radius: 10px; --font-mono: 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text);
+    font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
+    min-height: 100vh; padding: 16px; }
+
+  /* タブ */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; }
+  .tab-btn {
+    flex: 1; padding: 12px 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text2);
+    border-radius: 8px; font-size: 14px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s; text-align: center;
+  }
+  .tab-btn.active { background: var(--accent2); color: var(--accent); border-color: var(--accent); }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  header { text-align: center; padding: 16px 0 20px;
+    border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  header .badge { display: inline-block; background: var(--accent2); color: var(--accent);
+    font-size: 11px; letter-spacing: 0.12em; padding: 3px 10px;
+    border-radius: 20px; margin-bottom: 8px; font-weight: 700; }
+  header h1 { font-size: 20px; font-weight: 800; }
+  header p { color: var(--text2); font-size: 12px; margin-top: 3px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px; margin-bottom: 14px; }
+  .card-title { font-size: 11px; font-weight: 700; letter-spacing: 0.1em;
+    color: var(--accent); text-transform: uppercase; margin-bottom: 14px; }
+
+  .select-wrapper { position: relative; }
+  select { width: 100%; background: var(--surface2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; font-size: 14px; appearance: none; cursor: pointer; }
+  select:focus { outline: 2px solid var(--accent); }
+  .select-arrow { position: absolute; right: 12px; top: 50%;
+    transform: translateY(-50%); color: var(--text2); pointer-events: none; }
+
+  .unit-info { margin-top: 8px; background: var(--surface2); border-radius: 8px;
+    padding: 8px 12px; font-size: 12px; color: var(--text2); }
+  .unit-info span { color: var(--accent); font-weight: 700; }
+
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .field-group label { display: block; font-size: 11px; color: var(--text2);
+    margin-bottom: 5px; letter-spacing: 0.05em; }
+  .field-group input, .field-group select {
+    width: 100%; background: var(--surface2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: 16px; font-family: var(--font-mono);
+    font-weight: 700;
+  }
+  .field-group input:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+  .field-group input[type="number"]::-webkit-inner-spin-button { display: none; }
+  /* 液面入力は上書きしない */
+  .lv-input-before input,
+  .lv-input-after input {
+    padding: 13px 46px 13px 13px;
+  }
+
+  .input-with-unit { position: relative; }
+  .input-with-unit input { padding-right: 52px; }
+  .input-unit-tag { position: absolute; right: 10px; top: 50%;
+    transform: translateY(-50%); font-size: 11px; color: var(--accent);
+    font-weight: 700; pointer-events: none; }
+
+  /* 液面入力専用スタイル */
+  .lv-label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 800; letter-spacing: 0.06em;
+    margin-bottom: 8px;
+  }
+  .lv-label.before { color: #ffb800; }
+  .lv-label.after  { color: #00e096; }
+  .lv-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  }
+  .lv-dot.before { background: #ffb800; box-shadow: 0 0 6px #ffb800; }
+  .lv-dot.after  { background: #00e096; box-shadow: 0 0 6px #00e096; }
+
+  .lv-input-before input {
+    background: #1a1600;
+    border: 2px solid #ffb800 !important;
+    color: #ffee88;
+    font-size: 26px !important;
+    border-radius: 10px;
+  }
+  .lv-input-before input:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(255,184,0,0.3);
+  }
+  .lv-input-before .input-unit-tag { color: #ffb800; font-size: 13px; }
+
+  .lv-input-after input {
+    background: #001a0e;
+    border: 2px solid #00e096 !important;
+    color: #88ffcc;
+    font-size: 26px !important;
+    border-radius: 10px;
+  }
+  .lv-input-after input:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0,224,150,0.3);
+  }
+  .lv-input-after .input-unit-tag { color: #00e096; font-size: 13px; }
+
+  .conv-badge { display: inline-block; margin-top: 4px; font-size: 12px;
+    color: var(--ok); font-family: var(--font-mono); min-height: 18px; }
+
+  .full-row { margin-bottom: 10px; }
+  .full-row label { display: block; font-size: 11px; color: var(--text2); margin-bottom: 5px; }
+  .full-row input { width: 100%; background: var(--surface2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: 15px; }
+  .full-row input:focus { outline: 2px solid var(--accent); }
+
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .result-item { background: var(--surface2); border-radius: 8px; padding: 12px; }
+  .result-item.span2 { grid-column: 1/-1; }
+  .result-item.blue { background: linear-gradient(135deg,#0a1a2a,#0d2233);
+    border: 1px solid var(--accent); }
+  .result-item.green { background: linear-gradient(135deg,#0a2a1a,#0d3322);
+    border: 1px solid var(--ok); }
+  .result-label { font-size: 10px; color: var(--text2); margin-bottom: 5px; }
+  .result-value { font-size: 22px; font-family: var(--font-mono); font-weight: 700; }
+  .result-item.blue .result-value { color: var(--accent); }
+  .result-item.green .result-value { color: var(--ok); }
+  .result-value .unit { font-size: 12px; color: var(--text2); font-weight: 400; margin-left: 3px; }
+
+  .error-msg { background: #2a1010; border: 1px solid var(--danger); color: var(--danger);
+    border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 10px; display: none; }
+
+  .action-btns { display: flex; gap: 10px; margin-top: 6px; }
+  .btn-primary { flex: 2; background: var(--accent); color: #001a2e;
+    border: none; border-radius: 10px; padding: 14px;
+    font-size: 15px; font-weight: 800; cursor: pointer; }
+  .btn-secondary { flex: 1; background: transparent; color: var(--text2);
+    border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+    font-size: 14px; cursor: pointer; }
+
+  /* ===== 伝票プレビュー ===== */
+  .slip-wrap { background: #fff; border-radius: 10px; padding: 0; overflow: hidden;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
+  .slip { font-family: 'Hiragino Kaku Gothic ProN', 'MS PGothic', Arial, sans-serif;
+    color: #111; background: #fff; padding: 20px 22px; font-size: 12px; }
+
+  .slip-header { display: flex; justify-content: space-between; align-items: flex-start;
+    margin-bottom: 6px; }
+  .slip-no { font-size: 11px; }
+  .slip-no span { border-bottom: 1px solid #333; padding-bottom: 1px;
+    min-width: 120px; display: inline-block; font-weight: 700; }
+  .slip-title { font-size: 20px; font-weight: 900; letter-spacing: 0.15em;
+    text-align: center; flex: 1; padding: 0 10px; }
+  .slip-date { font-size: 11px; text-align: right; white-space: nowrap; }
+  .slip-date-val { font-weight: 700; }
+
+  .slip-to { margin: 6px 0; display: flex; justify-content: space-between; align-items: flex-end; }
+  .slip-to-name { font-size: 13px; font-weight: 700; border-bottom: 1px solid #333;
+    min-width: 180px; padding-bottom: 1px; }
+  .slip-company { font-size: 10px; text-align: right; line-height: 1.6; }
+  .slip-company strong { font-size: 11px; }
+
+  .slip-product-box { border: 1px solid #333; margin: 8px 0 6px;
+    display: flex; align-items: center; }
+  .slip-product-label { background: #f0f0f0; padding: 6px 10px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
+    border-right: 1px solid #333; white-space: nowrap; }
+  .slip-product-val { padding: 6px 12px; font-size: 14px; font-weight: 700; }
+
+  /* 充填テーブル */
+  .slip-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+  .slip-table th, .slip-table td { border: 1px solid #333; padding: 5px 7px;
+    font-size: 11px; text-align: center; }
+  .slip-table th { background: #f0f0f0; font-weight: 700; letter-spacing: 0.05em; }
+  .slip-table td.label-cell { background: #f8f8f8; font-weight: 700; text-align: left;
+    padding-left: 8px; }
+  .slip-table td.value-cell { font-weight: 700; font-size: 13px; color: #000; }
+  .slip-table td.unit-cell { color: #444; font-size: 10px; }
+  .slip-table td.time-cell { font-size: 12px; font-weight: 700; letter-spacing: 0.05em; }
+
+  .slip-right-info { font-size: 11px; text-align: right; margin-bottom: 4px; }
+  .slip-right-info span { border-bottom: 1px solid #333;
+    display: inline-block; min-width: 80px; font-weight: 700; }
+
+  /* 納品テーブル */
+  .slip-bottom { display: flex; gap: 6px; margin-top: 8px; }
+  .slip-delivery-table { flex: 1.2; border-collapse: collapse; }
+  .slip-delivery-table th, .slip-delivery-table td { border: 1px solid #333; padding: 5px 6px; font-size: 11px; }
+  .slip-delivery-table th { background: #f0f0f0; font-weight: 700; text-align: center; }
+  .slip-delivery-table td.label { background: #f8f8f8; font-weight: 700; text-align: left; }
+  .slip-delivery-table td.val { text-align: center; font-weight: 700; font-size: 13px; }
+
+  .slip-right-boxes { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  .slip-box { border: 1px solid #333; padding: 6px 8px; font-size: 10px; }
+  .slip-box-title { font-weight: 700; margin-bottom: 4px; font-size: 10px; letter-spacing: 0.05em; }
+  .slip-box-content { font-size: 12px; font-weight: 700; color: #1a4d8a; }
+  .slip-box-formula { font-size: 10px; color: #555; margin-top: 3px; }
+
+  .slip-valve { margin-top: 8px; font-size: 9px; color: #444; line-height: 1.8;
+    border-top: 1px solid #ccc; padding-top: 6px; }
+
+  /* 印刷用 */
+  .print-btn { width: 100%; background: #1a4d8a; color: #fff;
+    border: none; border-radius: 0 0 10px 10px; padding: 14px;
+    font-size: 14px; font-weight: 700; cursor: pointer; letter-spacing: 0.05em; }
+  .print-btn:hover { background: #1560a8; }
+
+  .no-data-msg { text-align: center; color: var(--text2); padding: 40px 20px;
+    font-size: 14px; }
+
+  footer { text-align: center; color: var(--text2); font-size: 11px;
+    margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .tabs, header, .tab-pane:not(.active), .print-btn, footer { display: none !important; }
+    .tab-pane.active { display: block !important; }
+    .slip-wrap { box-shadow: none; border-radius: 0; }
+    .slip { padding: 10mm; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="badge">Argon · 液化アルゴン</div>
+  <h1>納入伝票チェッカー</h1>
+  <p>全9拠点対応 ／ アルゴン専用</p>
+</header>
+
+<div class="tabs">
+  <div class="tab-btn active" onclick="switchTab('input')">① 入力・計算</div>
+  <div class="tab-btn" onclick="switchTab('slip')">② 伝票プレビュー</div>
+</div>
+
+<!-- ===== 入力タブ ===== -->
+<div id="tab-input" class="tab-pane active">
+
+  <div class="card">
+    <div class="card-title">📍 納入拠点</div>
+    <div class="select-wrapper">
+      <select id="siteSelect" onchange="onSiteChange()">
+        <option value="itochu_kanagawa">伊藤忠工業ガス（神奈川）</option>
+        <option value="sumihara">住原冷熱システム</option>
+        <option value="tokyokoatsu_keiyogc">東京高圧 京葉GC</option>
+        <option value="keiyogascenter">京葉ガスセンター</option>
+        <option value="maekawa">前川製作所</option>
+        <option value="tokyosanso">東京酸素</option>
+        <option value="tokai_ibaraki">TOKAI 茨城</option>
+        <option value="shimakyu_sendai">シマキュー仙台</option>
+        <option value="tokyokoatsu_higashimatsuyama">東京高圧 東松山</option>
+      </select>
+      <span class="select-arrow">▼</span>
+    </div>
+    <div class="unit-info">
+      目盛単位：<span id="infoUnit">mAq</span>　範囲：<span id="infoRange">0.1〜5.2</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📋 伝票情報</div>
+    <div class="field-row">
+      <div class="field-group">
+        <label>伝票No.</label>
+        <input type="text" id="slipNo" placeholder="例：FA879089">
+      </div>
+      <div class="field-group">
+        <label>日付</label>
+        <input type="date" id="slipDate">
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field-group">
+        <label>車両No.</label>
+        <input type="text" id="carNo" placeholder="例：105">
+      </div>
+      <div class="field-group">
+        <label>作業者</label>
+        <input type="text" id="worker" placeholder="例：馬場 功太">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📊 液面・圧力・時刻</div>
+
+    <div class="field-row">
+      <div class="field-group">
+        <div class="lv-label before"><span class="lv-dot before"></span>充填前 液面</div>
+        <div class="input-with-unit lv-input-before">
+          <input type="number" id="before" placeholder="0.0" step="0.1"
+                 oninput="onInput()" inputmode="decimal">
+          <span class="input-unit-tag" id="unitLabel">mAq</span>
+        </div>
+        <div class="conv-badge" id="beforeM3">－</div>
+      </div>
+      <div class="field-group">
+        <div class="lv-label after"><span class="lv-dot after"></span>充填後 液面</div>
+        <div class="input-with-unit lv-input-after">
+          <input type="number" id="after" placeholder="0.0" step="0.1"
+                 oninput="onInput()" inputmode="decimal">
+          <span class="input-unit-tag" id="unitLabel2">mAq</span>
+        </div>
+        <div class="conv-badge" id="afterM3">－</div>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field-group">
+        <label>充填前 圧力 (MPa)</label>
+        <input type="number" id="pressureBefore" placeholder="0.00" step="0.01" inputmode="decimal">
+      </div>
+      <div class="field-group">
+        <label>充填後 圧力 (MPa)</label>
+        <input type="number" id="pressureAfter" placeholder="0.00" step="0.01" inputmode="decimal">
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field-group">
+        <label>充填開始時刻</label>
+        <input type="time" id="timeStart">
+      </div>
+      <div class="field-group">
+        <label>充填終了時刻</label>
+        <input type="time" id="timeEnd">
+      </div>
+    </div>
+
+    <div class="error-msg" id="errorMsg">⚠ 入力値を確認してください</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📋 計算結果</div>
+    <div class="result-grid">
+      <div class="result-item">
+        <div class="result-label">充填前換算</div>
+        <div class="result-value" id="r_before">－<span class="unit">m³</span></div>
+      </div>
+      <div class="result-item">
+        <div class="result-label">充填後換算</div>
+        <div class="result-value" id="r_after">－<span class="unit">m³</span></div>
+      </div>
+      <div class="result-item span2 blue">
+        <div class="result-label">充填量</div>
+        <div class="result-value" id="r_fill">－<span class="unit">m³</span></div>
+      </div>
+      <div class="result-item span2 green">
+        <div class="result-label">正味量（kg）</div>
+        <div class="result-value" id="r_kg">－<span class="unit">kg</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="action-btns">
+    <button class="btn-primary" onclick="goToSlip()">伝票プレビューへ →</button>
+    <button class="btn-secondary" onclick="resetAll()">🔄 リセット</button>
+  </div>
+</div>
+
+<!-- ===== 伝票プレビュータブ ===== -->
+<div id="tab-slip" class="tab-pane">
+  <div id="slipNoData" class="no-data-msg">
+    ① 入力・計算タブで値を入力してください
+  </div>
+  <div id="slipPreview" style="display:none">
+    <div class="slip-wrap">
+      <div class="slip">
+
+        <!-- ヘッダー -->
+        <div class="slip-header">
+          <div class="slip-no">伝票No.&nbsp;<span id="p_slipNo"></span></div>
+          <div class="slip-title">出 荷 案 内 書</div>
+          <div class="slip-date"><span id="p_date" class="slip-date-val"></span></div>
+        </div>
+
+        <!-- 宛先（レゾナック社情報なし） -->
+        <div style="margin:5px 0 6px;">
+          <span id="p_siteName" style="font-size:13px;font-weight:700;border-bottom:1px solid #333;padding-bottom:1px;display:inline-block;min-width:200px;"></span>　様
+        </div>
+
+        <!-- 商品名 -->
+        <div class="slip-product-box">
+          <div class="slip-product-label">商　品　名</div>
+          <div class="slip-product-val">液化アルゴン</div>
+        </div>
+
+        <!-- 充填テーブル -->
+        <table class="slip-table">
+          <tr>
+            <th>貯　槽</th>
+            <th>液　面</th>
+            <th>単位</th>
+            <th>圧　力</th>
+            <th>単位</th>
+            <th>作業時間</th>
+            <td rowspan="4" style="vertical-align:top;padding:4px 5px;white-space:nowrap;">
+              <div class="slip-right-info">車両No.&nbsp;<span id="p_carNo"></span></div>
+              <div class="slip-right-info" style="margin-top:6px;">作業者&nbsp;<span id="p_worker"></span></div>
+            </td>
+          </tr>
+          <tr>
+            <td class="label-cell">充填後</td>
+            <td class="value-cell" id="p_afterLv"></td>
+            <td class="unit-cell" id="p_unit1"></td>
+            <td class="value-cell" id="p_pressureAfter"></td>
+            <td class="unit-cell">MPa</td>
+            <td class="time-cell" id="p_timeEnd"></td>
+          </tr>
+          <tr>
+            <td class="label-cell">充填前</td>
+            <td class="value-cell" id="p_beforeLv"></td>
+            <td class="unit-cell" id="p_unit2"></td>
+            <td class="value-cell" id="p_pressureBefore"></td>
+            <td class="unit-cell">MPa</td>
+            <td class="time-cell" id="p_timeStart"></td>
+          </tr>
+          <tr>
+            <td class="label-cell">充填量</td>
+            <td class="value-cell" id="p_fillLv"></td>
+            <td class="unit-cell" id="p_fillUnit"></td>
+            <td colspan="3"></td>
+          </tr>
+        </table>
+
+        <!-- 納品テーブル + 右ボックス -->
+        <div class="slip-bottom">
+          <table class="slip-delivery-table">
+            <tr>
+              <th colspan="2">納品（確定）数量</th>
+              <th>単位</th>
+              <th>検収方法</th>
+            </tr>
+            <tr>
+              <td class="label">総重量</td>
+              <td class="val">　</td>
+              <td></td>
+              <td rowspan="3"></td>
+            </tr>
+            <tr>
+              <td class="label">風袋量</td>
+              <td class="val">　</td>
+              <td></td>
+            </tr>
+            <tr>
+              <td class="label">正味量</td>
+              <td class="val" id="p_kg" style="color:#1a4d8a;font-size:14px;"></td>
+              <td style="font-size:10px;text-align:center;">kg</td>
+            </tr>
+          </table>
+
+          <div class="slip-right-boxes">
+            <div class="slip-box">
+              <div class="slip-box-title">『受領確認』</div>
+              <div style="height:30px;"></div>
+            </div>
+            <div class="slip-box">
+              <div class="slip-box-title">『伝達事項』</div>
+              <div class="slip-box-content" id="p_formula"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- バルブ確認 -->
+        <div class="slip-valve">
+          〈充填前バルブ開閉確認〉1.加圧元弁（開・閉）　2.上部充填弁（開・閉）　3.下部充填弁（開・閉）　4.検液弁（開・閉）　5.ブロー弁（開・閉）<br>
+          〈充填後バルブ開閉確認〉1.加圧元弁（開・閉）　2.上部充填弁（開・閉）　3.下部充填弁（開・閉）　4.検液弁（開・閉）　5.ブロー弁（開・閉）
+        </div>
+
+      </div><!-- /.slip -->
+      <button class="print-btn" onclick="window.print()">🖨️ この伝票を印刷する</button>
+    </div><!-- /.slip-wrap -->
+  </div><!-- /#slipPreview -->
+</div>
+
+<footer>係数：1 m³ ÷ 0.632 = kg</footer>
+
+<script>
+// ===== 換算表データ =====
+const T_ITOCHU = {
+  0.1:22,0.2:85,0.3:180,0.4:299,0.5:434,0.6:576,0.7:720,0.8:863,0.9:1007,
+  1.0:1150,1.1:1294,1.2:1437,1.3:1582,1.4:1725,1.5:1869,1.6:2012,1.7:2156,1.8:2300,1.9:2443,
+  2.0:2588,2.1:2731,2.2:2875,2.3:3018,2.4:3162,2.5:3305,2.6:3449,2.7:3592,2.8:3737,2.9:3880,
+  3.0:4024,3.1:4167,3.2:4311,3.3:4454,3.4:4598,3.5:4741,3.6:4886,3.7:5029,3.8:5173,3.9:5316,
+  4.0:5460,4.1:5603,4.2:5747,4.3:5891,4.4:6035,4.5:6178,4.6:6322,4.7:6466,4.8:6609,4.9:6753,
+  5.0:6896,5.1:7040,5.2:7184
+};
+const T_SUMIHARA = {
+  50:6,100:12,150:27,200:43,250:64,300:85,350:107,400:130,450:152,500:174,
+  550:196,600:219,650:241,700:264,750:286,800:309,850:331,900:354,950:376,1000:399,
+  1050:422,1100:444,1150:466,1200:488,1250:510,1300:533,1350:555,1400:578,1450:600,1500:623,
+  1550:645,1600:668,1650:690,1700:713,1750:735,1800:757,1850:779,1900:802,1950:824,2000:847,
+  2050:869,2100:892,2150:914,2200:937,2250:959,2300:982,2350:1004,2400:1027,2450:1049,2500:1071,
+  2550:1093,2600:1116,2650:1138,2700:1161,2750:1183,2800:1206,2850:1228,2900:1251,2950:1273,3000:1291,
+  3050:1313,3100:1341,3150:1363,3200:1385,3250:1407,3300:1430,3350:1452,3400:1475,3450:1497,3500:1520,
+  3550:1542,3600:1565,3650:1587,3700:1609,3750:1631,3800:1654,3850:1676,3900:1699,3950:1721,4000:1744,
+  4050:1766,4100:1789,4150:1811,4200:1834
+};
+const T_KEIYOGC = {
+  50:10,100:20,150:47,200:74,250:114,300:155,350:204,400:254,450:308,500:363,
+  550:419,600:475,650:531,700:587,750:643,800:699,850:754,900:810,950:866,1000:922,
+  1050:978,1100:1034,1150:1090,1200:1146,1250:1202,1300:1258,1350:1313,1400:1369,1450:1425,1500:1481,
+  1550:1537,1600:1593,1650:1649,1700:1705,1750:1761,1800:1817,1850:1872,1900:1928,1950:1984,2000:2040,
+  2050:2096,2100:2152,2150:2208,2200:2264,2250:2320,2300:2376,2350:2432,2400:2488,2450:2543,2500:2599,
+  2550:2655,2600:2711,2650:2767,2700:2823,2750:2879,2800:2935,2850:2991,2900:3047,2950:3102,3000:3158,
+  3050:3214,3100:3270,3150:3326,3200:3382,3250:3438,3300:3494,3350:3550,3400:3606,3450:3661,3500:3717,
+  3550:3773,3600:3829,3650:3885,3700:3941
+};
+const T_KEIYO_GAS = {
+  3750:3997,3800:4053,3850:4109,3900:4165,3950:4220,4000:4276,4050:4332,4100:4388,4150:4444,4200:4500,
+  4250:4556,4300:4612,4350:4668,4400:4724,4450:4780,4500:4836,4550:4891,4600:4947,4650:5003,4700:5059,
+  4750:5115,4800:5171,4850:5227,4900:5283,4950:5339,5000:5395,5050:5450,5100:5506,5150:5562,5200:5618,
+  5250:5674,5300:5730,5350:5786,5400:5842,5450:5898,5500:5954,5550:6009,5600:6065,5650:6121,5700:6177,
+  5750:6233,5800:6289,5850:6345,5900:6401,5950:6457,6000:6513,6050:6568,6100:6624,6150:6680,6200:6736,
+  6250:6792,6300:6848,6350:6904,6400:6960,6450:7016,6500:7072,6550:7128,6600:7184
+};
+const T_MAEKAWA = {
+  0.5:5,1.0:18,1.5:39,2.0:65,2.5:98,3.0:135,3.5:174,4.0:216,4.5:259,5.0:302,
+  5.5:345,6.0:387,6.5:430,7.0:473,7.5:516,8.0:559,8.5:602,9.0:644,9.5:687,10.0:730,
+  10.5:773,11.0:816,11.5:859,12.0:902,12.5:944,13.0:987,13.5:1030,14.0:1073,14.5:1116,15.0:1159,
+  15.5:1202,16.0:1244,16.5:1287,17.0:1330,17.5:1373,18.0:1416,18.5:1459,19.0:1501,19.5:1544,20.0:1587,
+  20.5:1630,21.0:1673,21.5:1716,22.0:1759,22.5:1801,23.0:1844,23.5:1887,24.0:1930,24.5:1973,25.0:2016,
+  25.5:2058,26.0:2101,26.5:2144,27.0:2187,27.5:2230,28.0:2273,28.5:2316,29.0:2358,29.5:2401,30.0:2444,
+  30.5:2487,31.0:2530,31.5:2573,32.0:2616,32.5:2658,33.0:2701,33.5:2744,34.0:2787,34.5:2830,35.0:2873,
+  35.5:2915,36.0:2958,36.5:3001,37.0:3044,37.5:3087,38.0:3130,38.5:3173,39.0:3215,39.5:3258,40.0:3301,
+  40.5:3344,41.0:3387,41.5:3430,42.0:3473,42.5:3515,43.0:3558,43.5:3601,44.0:3644,44.5:3687,45.0:3730,
+  45.5:3772,46.0:3815,46.5:3858,47.0:3901
+};
+const T_TOKYOSANSO={};
+(function(){const r=[[0,0],[10,0],[20,0],[30,1],[40,2],[50,4],[60,6],[70,8],[80,11],[90,13],[100,17],[110,20],[120,24],[130,28],[140,32],[150,36],[160,41],[170,46],[180,51],[190,57],[200,62],[210,68],[220,74],[230,81],[240,87],[250,94],[260,100],[270,107],[280,114],[290,122],[300,129],[310,136],[320,144],[330,152],[340,160],[350,167],[360,175],[370,184],[380,192],[390,200],[400,208],[410,216],[420,225],[430,233],[440,241],[450,250],[460,258],[470,267],[480,275],[490,283],[500,292],[510,300],[520,309],[530,317],[540,325],[550,334],[560,342],[570,351],[580,359],[590,367],[600,376],[610,384],[620,393],[630,401],[640,409],[650,418],[660,426],[670,435],[680,443],[690,451],[700,460],[710,468],[720,477],[730,485],[740,493],[750,502],[760,510],[770,519],[780,527],[790,535],[800,544],[810,552],[820,561],[830,569],[840,577],[850,586],[860,594],[870,603],[880,611],[890,619],[900,628],[910,636],[920,645],[930,653],[940,661],[950,670],[960,678],[970,687],[980,695],[990,703],[1000,712],[1010,720],[1020,729],[1030,737],[1040,745],[1050,754],[1060,762],[1070,770],[1080,779],[1090,787],[1100,796],[1110,804],[1120,812],[1130,821],[1140,829],[1150,838],[1160,846],[1170,854],[1180,863],[1190,871],[1200,880],[1210,888],[1220,896],[1230,905],[1240,913],[1250,922],[1260,930],[1270,938],[1280,947],[1290,955],[1300,964],[1310,972],[1320,980],[1330,989],[1340,997],[1350,1006],[1360,1014],[1370,1022],[1380,1031],[1390,1039],[1400,1048],[1410,1056],[1420,1064],[1430,1073],[1440,1081],[1450,1090],[1460,1098],[1470,1106],[1480,1115],[1490,1123],[1500,1132],[1510,1140],[1520,1148],[1530,1157],[1540,1165],[1550,1174],[1560,1182],[1570,1190],[1580,1199],[1590,1207],[1600,1216],[1610,1224],[1620,1232],[1630,1241],[1640,1249],[1650,1258],[1660,1266],[1670,1274],[1680,1283],[1690,1291],[1700,1300],[1710,1308],[1720,1316],[1730,1325],[1740,1333],[1750,1342],[1760,1350],[1770,1358],[1780,1367],[1790,1375],[1800,1384],[1810,1392],[1820,1400],[1830,1409],[1840,1417],[1850,1426],[1860,1434],[1870,1442],[1880,1451],[1890,1459],[1900,1467],[1910,1476],[1920,1484],[1930,1493],[1940,1501],[1950,1509],[1960,1518],[1970,1526],[1980,1535],[1990,1543],[2000,1551],[2010,1560],[2020,1568],[2030,1577],[2040,1585],[2050,1593],[2060,1602],[2070,1610],[2080,1619],[2090,1627],[2100,1635],[2110,1644],[2120,1652],[2130,1661],[2140,1669],[2150,1677],[2160,1686],[2170,1694],[2180,1703],[2190,1711],[2200,1719],[2210,1728],[2220,1736],[2230,1745],[2240,1753],[2250,1761],[2260,1770],[2270,1778],[2280,1787],[2290,1795],[2300,1803],[2310,1812],[2320,1820],[2330,1829],[2340,1837],[2350,1845],[2360,1854],[2370,1862],[2380,1871],[2390,1879],[2400,1887],[2410,1896],[2420,1904],[2430,1913],[2440,1921],[2450,1929],[2460,1938],[2470,1946],[2480,1955],[2490,1963],[2500,1971],[2510,1980],[2520,1988],[2530,1997],[2540,2005],[2550,2013],[2560,2022],[2570,2030],[2580,2039],[2590,2047],[2600,2055],[2610,2064],[2620,2072],[2630,2081],[2640,2089],[2650,2097],[2660,2106],[2670,2114],[2680,2122],[2690,2131],[2700,2139],[2710,2148],[2720,2156],[2730,2164],[2740,2173],[2750,2181],[2760,2190],[2770,2198],[2780,2206],[2790,2215],[2800,2223],[2810,2232],[2820,2240],[2830,2248],[2840,2257],[2850,2265],[2860,2274],[2870,2282],[2880,2290],[2890,2299],[2900,2307],[2910,2316],[2920,2324],[2930,2332],[2940,2341],[2950,2349],[2960,2358],[2970,2366],[2980,2374],[2990,2383],[3000,2391],[3010,2400],[3020,2408],[3030,2416],[3040,2425],[3050,2433],[3060,2442],[3070,2450],[3080,2458],[3090,2467],[3100,2475],[3110,2484],[3120,2492],[3130,2500],[3140,2509],[3150,2517],[3160,2526],[3170,2534],[3180,2542],[3190,2551],[3200,2559],[3210,2568],[3220,2576],[3230,2584],[3240,2593],[3250,2601],[3260,2610],[3270,2618],[3280,2626],[3290,2635],[3300,2643],[3310,2652],[3320,2660],[3330,2668],[3340,2677],[3350,2685],[3360,2694],[3370,2702],[3380,2710],[3390,2719],[3400,2727],[3410,2736],[3420,2744],[3430,2752],[3440,2761],[3450,2769],[3460,2778],[3470,2786],[3480,2794],[3490,2803],[3500,2811],[3510,2819],[3520,2828],[3530,2836],[3540,2845],[3550,2853],[3560,2861],[3570,2870],[3580,2878],[3590,2887],[3600,2895],[3610,2903],[3620,2912],[3630,2920],[3640,2929],[3650,2937],[3660,2945],[3670,2954],[3680,2962],[3690,2971],[3700,2979],[3710,2987],[3720,2996],[3730,3004],[3740,3013],[3750,3021],[3760,3029],[3770,3038],[3780,3046],[3790,3055],[3800,3063],[3810,3071],[3820,3080],[3830,3088],[3840,3097],[3850,3105],[3860,3113],[3870,3122],[3880,3130],[3890,3139],[3900,3147],[3910,3155],[3920,3164],[3930,3172],[3940,3181],[3950,3189],[3960,3197],[3970,3206],[3980,3214],[3990,3223],[4000,3231],[4010,3239],[4020,3248],[4030,3256],[4040,3265],[4050,3273],[4060,3281],[4070,3290],[4080,3298],[4090,3307],[4100,3315],[4110,3323],[4120,3332],[4130,3340],[4140,3349],[4150,3357],[4160,3365],[4170,3374],[4180,3382],[4190,3391],[4200,3399],[4210,3407],[4220,3416],[4230,3424],[4240,3433],[4250,3441],[4260,3449],[4270,3458],[4280,3466],[4290,3475],[4300,3483],[4310,3491],[4320,3500],[4330,3508],[4340,3516],[4350,3525],[4360,3533],[4370,3542],[4380,3550],[4390,3558],[4400,3567],[4410,3575],[4420,3584],[4430,3592],[4440,3600],[4450,3609],[4460,3617],[4470,3626],[4480,3634],[4490,3642],[4500,3651],[4510,3659],[4520,3668],[4530,3676],[4540,3684],[4550,3693]];r.forEach(([k,v])=>{T_TOKYOSANSO[k]=v;});})();
+const T_TOKAI={};
+(function(){const r=[[510,484],[520,500],[530,516],[540,531],[550,547],[560,563],[570,579],[580,595],[590,611],[600,627],[610,643],[620,659],[630,675],[640,691],[650,707],[660,724],[670,740],[680,756],[690,772],[700,788],[710,804],[720,820],[730,836],[740,852],[750,868],[760,885],[770,901],[780,917],[790,933],[800,949],[810,965],[820,981],[830,997],[840,1013],[850,1029],[860,1046],[870,1062],[880,1078],[890,1094],[900,1110],[910,1126],[920,1142],[930,1158],[940,1174],[950,1190],[960,1207],[970,1223],[980,1239],[990,1255],[1000,1271],[1010,1287],[1020,1303],[1030,1319],[1040,1335],[1050,1351],[1060,1368],[1070,1384],[1080,1400],[1090,1416],[1100,1432],[1110,1448],[1120,1464],[1130,1480],[1140,1496],[1150,1512],[1160,1529],[1170,1545],[1180,1561],[1190,1577],[1200,1593],[1210,1609],[1220,1625],[1230,1641],[1240,1657],[1250,1673],[1260,1690],[1270,1706],[1280,1722],[1290,1738],[1300,1754],[1310,1770],[1320,1786],[1330,1802],[1340,1818],[1350,1834],[1360,1851],[1370,1867],[1380,1883],[1390,1899],[1400,1915],[1410,1931],[1420,1947],[1430,1963],[1440,1979],[1450,1995],[1460,2011],[1470,2028],[1480,2044],[1490,2060],[1500,2076],[1510,2092],[1520,2108],[1530,2124],[1540,2140],[1550,2156],[1560,2172],[1570,2189],[1580,2205],[1590,2221],[1600,2237],[1610,2253],[1620,2269],[1630,2285],[1640,2301],[1650,2317],[1660,2333],[1670,2350],[1680,2366],[1690,2382],[1700,2398],[1710,2414],[1720,2430],[1730,2446],[1740,2462],[1750,2478],[1760,2494],[1770,2511],[1780,2527],[1790,2543],[1800,2559],[1810,2575],[1820,2591],[1830,2607],[1840,2623],[1850,2639],[1860,2655],[1870,2672],[1880,2688],[1890,2704],[1900,2720],[1910,2736],[1920,2752],[1930,2768],[1940,2784],[1950,2800],[1960,2816],[1970,2833],[1980,2849],[1990,2865],[2000,2881],[2010,2897],[2020,2913],[2030,2929],[2040,2945],[2050,2961],[2060,2977],[2070,2994],[2080,3010],[2090,3026],[2100,3042],[2110,3058],[2120,3074],[2130,3090],[2140,3106],[2150,3122],[2160,3138],[2170,3155],[2180,3171],[2190,3187],[2200,3203],[2210,3219],[2220,3235],[2230,3251],[2240,3267],[2250,3283],[2260,3299],[2270,3316],[2280,3332],[2290,3348],[2300,3364],[2310,3380],[2320,3396],[2330,3412],[2340,3428],[2350,3444],[2360,3460],[2370,3477],[2380,3493],[2390,3509],[2400,3525],[2410,3541],[2420,3557],[2430,3573],[2440,3589],[2450,3605],[2460,3621],[2470,3638],[2480,3654],[2490,3670],[2500,3686],[2510,3702],[2520,3718],[2530,3734],[2540,3750],[2550,3766],[2560,3782],[2570,3799],[2580,3815],[2590,3831],[2600,3847],[2610,3863],[2620,3879],[2630,3895],[2640,3911],[2650,3927],[2660,3943],[2670,3960],[2680,3976],[2690,3992],[2700,4008],[2710,4024],[2720,4040],[2730,4056],[2740,4072],[2750,4088],[2760,4104],[2770,4121],[2780,4137],[2790,4153],[2800,4169],[2810,4185],[2820,4201],[2830,4217],[2840,4233],[2850,4249],[2860,4265],[2870,4282],[2880,4298],[2890,4314],[2900,4330],[2910,4346],[2920,4362],[2930,4378],[2940,4394],[2950,4410],[2960,4426],[2970,4443],[2980,4459],[2990,4475],[3000,4491],[3010,4507],[3020,4523],[3030,4539],[3040,4555],[3050,4571],[3060,4587],[3070,4604],[3080,4620],[3090,4636],[3100,4652],[3110,4668],[3120,4684],[3130,4700],[3140,4716],[3150,4732],[3160,4748],[3170,4764],[3180,4781],[3190,4797],[3200,4813],[3210,4829],[3220,4845],[3230,4861],[3240,4877],[3250,4893],[3260,4909],[3270,4925],[3280,4942],[3290,4958],[3300,4974],[3310,4990],[3320,5006],[3330,5022],[3340,5038],[3350,5054],[3360,5070],[3370,5086],[3380,5103],[3390,5119],[3400,5135],[3410,5151],[3420,5167],[3430,5183],[3440,5199],[3450,5215],[3460,5231],[3470,5247],[3480,5264],[3490,5280],[3500,5296],[3510,5312],[3520,5328],[3530,5344],[3540,5360],[3550,5376],[3560,5392],[3570,5408],[3580,5425],[3590,5441],[3600,5457],[3610,5473],[3620,5489],[3630,5505],[3640,5521],[3650,5537],[3660,5553],[3670,5569],[3680,5586],[3690,5602],[3700,5618],[3710,5634],[3720,5650],[3730,5666],[3740,5682],[3750,5698],[3760,5714],[3770,5730],[3780,5747],[3790,5763],[3800,5779],[3810,5795],[3820,5811],[3830,5827],[3840,5843],[3850,5859],[3860,5875],[3870,5891],[3880,5908],[3890,5924],[3900,5940],[3910,5956],[3920,5972],[3930,5988],[3940,6004],[3950,6020],[3960,6036],[3970,6052],[3980,6069],[3990,6085],[4000,6101],[4010,6117],[4020,6133],[4030,6149],[4040,6165],[4050,6181],[4060,6197],[4070,6213],[4080,6230],[4090,6246],[4100,6262],[4110,6278],[4120,6294],[4130,6310],[4140,6326],[4150,6342],[4160,6358],[4170,6374],[4180,6391],[4190,6407],[4200,6423],[4210,6439],[4220,6455],[4230,6471],[4240,6487],[4250,6503],[4260,6519],[4270,6535],[4280,6552],[4290,6568],[4300,6584],[4310,6600],[4320,6616],[4330,6632],[4340,6648],[4350,6664],[4360,6680],[4370,6696],[4380,6713],[4390,6729],[4400,6745],[4410,6761],[4420,6777],[4430,6793],[4440,6809],[4450,6825],[4460,6841],[4470,6857],[4480,6874],[4490,6890],[4500,6906],[4510,6922],[4520,6938],[4530,6954],[4540,6970],[4550,6986],[4560,7002],[4570,7018],[4580,7035],[4590,7051],[4600,7067],[4610,7083],[4620,7099],[4630,7115],[4640,7131],[4650,7147],[4660,7163],[4670,7179],[4680,7196],[4690,7212],[4700,7228],[4710,7244],[4720,7260],[4730,7276],[4740,7292],[4750,7308],[4760,7324],[4770,7340],[4780,7357],[4790,7373],[4800,7389],[4810,7405],[4820,7421],[4830,7437],[4840,7453],[4850,7469],[4860,7485],[4870,7501],[4880,7518],[4890,7534],[4900,7550],[4910,7566],[4920,7582],[4930,7598],[4940,7614],[4950,7630],[4960,7646],[4970,7662],[4980,7678],[4990,7695],[5000,7711]];r.forEach(([k,v])=>{T_TOKAI[k]=v;});})();
+const T_SHIMAKYU={};
+(function(){const r=[[10,0],[20,1],[30,3],[40,5],[50,8],[60,11],[70,15],[80,19],[90,24],[100,29],[110,35],[120,42],[130,48],[140,56],[150,64],[160,72],[170,81],[180,90],[190,99],[200,109],[210,120],[220,131],[230,142],[240,153],[250,165],[260,178],[270,190],[280,203],[290,217],[300,230],[310,244],[320,258],[330,273],[340,287],[350,302],[360,318],[370,333],[380,349],[390,365],[400,381],[410,397],[420,414],[430,430],[440,447],[450,464],[460,481],[470,498],[480,516],[490,533],[500,550],[510,568],[520,586],[530,604],[540,621],[550,639],[560,657],[570,675],[580,693],[590,711],[600,729],[610,747],[620,765],[630,783],[640,801],[650,818],[660,836],[670,854],[680,872],[690,890],[700,908],[710,926],[720,944],[730,962],[740,980],[750,998],[760,1016],[770,1034],[780,1051],[790,1069],[800,1087],[810,1105],[820,1123],[830,1141],[840,1159],[850,1177],[860,1195],[870,1213],[880,1231],[890,1249],[900,1266],[910,1284],[920,1302],[930,1320],[940,1338],[950,1356],[960,1374],[970,1392],[980,1410],[990,1428],[1000,1446],[1010,1464],[1020,1482],[1030,1499],[1040,1517],[1050,1535],[1060,1553],[1070,1571],[1080,1589],[1090,1607],[1100,1625],[1110,1643],[1120,1661],[1130,1679],[1140,1696],[1150,1714],[1160,1732],[1170,1750],[1180,1768],[1190,1786],[1200,1804],[1210,1822],[1220,1840],[1230,1858],[1240,1876],[1250,1894],[1260,1912],[1270,1929],[1280,1947],[1290,1965],[1300,1983],[1310,2001],[1320,2019],[1330,2037],[1340,2055],[1350,2073],[1360,2091],[1370,2109],[1380,2127],[1390,2145],[1400,2162],[1410,2180],[1420,2198],[1430,2216],[1440,2234],[1450,2252],[1460,2270],[1470,2288],[1480,2306],[1490,2324],[1500,2342],[1510,2359],[1520,2377],[1530,2395],[1540,2413],[1550,2431],[1560,2449],[1570,2467],[1580,2485],[1590,2503],[1600,2521],[1610,2539],[1620,2557],[1630,2575],[1640,2592],[1650,2610],[1660,2628],[1670,2646],[1680,2664],[1690,2682],[1700,2700],[1710,2718],[1720,2736],[1730,2754],[1740,2772],[1750,2790],[1760,2807],[1770,2825],[1780,2843],[1790,2861],[1800,2879],[1810,2897],[1820,2915],[1830,2933],[1840,2951],[1850,2969],[1860,2987],[1870,3005],[1880,3023],[1890,3040],[1900,3058],[1910,3076],[1920,3094],[1930,3112],[1940,3130],[1950,3148],[1960,3166],[1970,3184],[1980,3202],[1990,3220],[2000,3238],[2010,3255],[2020,3273],[2030,3291],[2040,3309],[2050,3327],[2060,3345],[2070,3363],[2080,3381],[2090,3399],[2100,3417],[2110,3435],[2120,3453],[2130,3470],[2140,3488],[2150,3506],[2160,3524],[2170,3542],[2180,3560],[2190,3578],[2200,3596],[2210,3614],[2220,3632],[2230,3650],[2240,3668],[2250,3686],[2260,3703],[2270,3721],[2280,3739],[2290,3757],[2300,3775],[2310,3793],[2320,3811],[2330,3829],[2340,3847],[2350,3865],[2360,3883],[2370,3901],[2380,3918],[2390,3936],[2400,3954],[2410,3972],[2420,3990],[2430,4008],[2440,4026],[2450,4044],[2460,4062],[2470,4080],[2480,4098],[2490,4116],[2500,4134],[2510,4151],[2520,4169],[2530,4187],[2540,4205],[2550,4223],[2560,4241],[2570,4259],[2580,4277],[2590,4295],[2600,4313],[2610,4331],[2620,4349],[2630,4366],[2640,4384],[2650,4402],[2660,4420],[2670,4438],[2680,4456],[2690,4474],[2700,4492],[2710,4510],[2720,4528],[2730,4546],[2740,4564],[2750,4581],[2760,4599],[2770,4617],[2780,4635],[2790,4653],[2800,4671],[2810,4689],[2820,4707],[2830,4725],[2840,4743],[2850,4761],[2860,4779],[2870,4797],[2880,4814],[2890,4832],[2900,4850],[2910,4868],[2920,4886],[2930,4904],[2940,4922],[2950,4940],[2960,4958],[2970,4976],[2980,4994],[2990,5011],[3000,5029],[3010,5047],[3020,5065],[3030,5083],[3040,5101],[3050,5119],[3060,5137],[3070,5155],[3080,5173],[3090,5191],[3100,5209],[3110,5227],[3120,5245],[3130,5262],[3140,5280],[3150,5298],[3160,5316],[3170,5334],[3180,5352],[3190,5370],[3200,5388],[3210,5406],[3220,5424],[3230,5442],[3240,5460],[3250,5477],[3260,5495],[3270,5513],[3280,5531],[3290,5549],[3300,5567],[3310,5585],[3320,5603],[3330,5621],[3340,5639],[3350,5657],[3360,5675],[3370,5692],[3380,5710],[3390,5728],[3400,5746],[3410,5764],[3420,5782],[3430,5800],[3440,5818],[3450,5836],[3460,5854],[3470,5872],[3480,5890],[3490,5907],[3500,5925],[3510,5943],[3520,5961],[3530,5979],[3540,5997],[3550,6015],[3560,6033],[3570,6051],[3580,6069],[3590,6087],[3600,6105],[3610,6122],[3620,6140],[3630,6158],[3640,6176],[3650,6194],[3660,6212],[3670,6230],[3680,6248],[3690,6266],[3700,6284],[3710,6302],[3720,6320],[3730,6338],[3740,6355],[3750,6373],[3760,6391],[3770,6409],[3780,6427],[3790,6445],[3800,6463],[3810,6481],[3820,6499],[3830,6517],[3840,6535],[3850,6553],[3860,6571],[3870,6588],[3880,6606],[3890,6624],[3900,6642],[3910,6660],[3920,6678],[3930,6696],[3940,6714],[3950,6732],[3960,6750],[3970,6768],[3980,6786],[3990,6803],[4000,6821],[4010,6839],[4020,6857],[4030,6875],[4040,6893],[4050,6911],[4060,6929],[4070,6947],[4080,6965],[4090,6983],[4100,7001],[4110,7019],[4120,7037],[4130,7055],[4140,7073],[4150,7090],[4160,7108],[4170,7126],[4180,7143],[4190,7161],[4200,7178]];r.forEach(([k,v])=>{T_SHIMAKYU[k]=v;});})();
+const T_HIGASHIMATSUYAMA={};
+(function(){const r=[[0.1,0],[0.2,0],[0.3,1],[0.4,3],[0.5,4],[0.6,6],[0.7,8],[0.8,11],[0.9,14],[1.0,17],[1.1,21],[1.2,25],[1.3,29],[1.4,33],[1.5,38],[1.6,43],[1.7,48],[1.8,53],[1.9,59],[2.0,65],[2.1,71],[2.2,77],[2.3,84],[2.4,90],[2.5,97],[2.6,104],[2.7,111],[2.8,119],[2.9,126],[3.0,134],[3.1,141],[3.2,149],[3.3,157],[3.4,165],[3.5,173],[3.6,181],[3.7,190],[3.8,198],[3.9,206],[4.0,215],[4.1,223],[4.2,232],[4.3,240],[4.4,249],[4.5,258],[4.6,266],[4.7,275],[4.8,283],[4.9,292],[5.0,300],[5.1,309],[5.2,317],[5.3,326],[5.4,335],[5.5,343],[5.6,352],[5.7,360],[5.8,369],[5.9,377],[6.0,386],[6.1,395],[6.2,403],[6.3,412],[6.4,420],[6.5,429],[6.6,437],[6.7,446],[6.8,454],[6.9,463],[7.0,472],[7.1,480],[7.2,489],[7.3,497],[7.4,506],[7.5,514],[7.6,523],[7.7,531],[7.8,540],[7.9,549],[8.0,557],[8.1,566],[8.2,574],[8.3,583],[8.4,591],[8.5,600],[8.6,608],[8.7,617],[8.8,626],[8.9,634],[9.0,643],[9.1,651],[9.2,660],[9.3,668],[9.4,677],[9.5,686],[9.6,694],[9.7,703],[9.8,711],[9.9,720],[10.0,728],[10.1,737],[10.2,745],[10.3,754],[10.4,763],[10.5,771],[10.6,780],[10.7,788],[10.8,797],[10.9,805],[11.0,814],[11.1,822],[11.2,831],[11.3,840],[11.4,848],[11.5,857],[11.6,865],[11.7,874],[11.8,882],[11.9,891],[12.0,899],[12.1,908],[12.2,917],[12.3,925],[12.4,934],[12.5,942],[12.6,951],[12.7,959],[12.8,968],[12.9,976],[13.0,985],[13.1,994],[13.2,1002],[13.3,1011],[13.4,1019],[13.5,1028],[13.6,1036],[13.7,1045],[13.8,1054],[13.9,1062],[14.0,1071],[14.1,1079],[14.2,1088],[14.3,1096],[14.4,1105],[14.5,1113],[14.6,1122],[14.7,1131],[14.8,1139],[14.9,1148],[15.0,1156],[15.1,1165],[15.2,1173],[15.3,1182],[15.4,1190],[15.5,1199],[15.6,1208],[15.7,1216],[15.8,1225],[15.9,1233],[16.0,1242],[16.1,1250],[16.2,1259],[16.3,1267],[16.4,1276],[16.5,1285],[16.6,1293],[16.7,1302],[16.8,1310],[16.9,1319],[17.0,1327],[17.1,1336],[17.2,1345],[17.3,1353],[17.4,1362],[17.5,1370],[17.6,1379],[17.7,1387],[17.8,1396],[17.9,1404],[18.0,1413],[18.1,1422],[18.2,1430],[18.3,1439],[18.4,1447],[18.5,1456],[18.6,1464],[18.7,1473],[18.8,1481],[18.9,1490],[19.0,1499],[19.1,1507],[19.2,1516],[19.3,1524],[19.4,1532],[19.5,1541],[19.6,1550],[19.7,1558],[19.8,1567],[19.9,1576],[20.0,1584],[20.1,1593],[20.2,1601],[20.3,1610],[20.4,1618],[20.5,1627],[20.6,1636],[20.7,1644],[20.8,1653],[20.9,1661],[21.0,1670],[21.1,1678],[21.2,1687],[21.3,1695],[21.4,1704],[21.5,1713],[21.6,1721],[21.7,1730],[21.8,1738],[21.9,1747],[22.0,1755],[22.1,1764],[22.2,1772],[22.3,1781],[22.4,1790],[22.5,1798],[22.6,1807],[22.7,1815],[22.8,1824],[22.9,1832],[23.0,1841],[23.1,1849],[23.2,1858],[23.3,1867],[23.4,1875],[23.5,1884],[23.6,1892],[23.7,1901],[23.8,1909],[23.9,1918],[24.0,1926],[24.1,1935],[24.2,1944],[24.3,1952],[24.4,1961],[24.5,1969],[24.6,1978],[24.7,1986],[24.8,1995],[24.9,2004],[25.0,2012],[25.1,2021],[25.2,2029],[25.3,2038],[25.4,2046],[25.5,2055],[25.6,2063],[25.7,2072],[25.8,2081],[25.9,2089],[26.0,2098],[26.1,2106],[26.2,2115],[26.3,2123],[26.4,2132],[26.5,2140],[26.6,2149],[26.7,2158],[26.8,2166],[26.9,2175],[27.0,2183],[27.1,2192],[27.2,2200],[27.3,2209],[27.4,2217],[27.5,2226],[27.6,2235],[27.7,2243],[27.8,2252],[27.9,2260],[28.0,2269],[28.1,2277],[28.2,2286],[28.3,2295],[28.4,2303],[28.5,2312],[28.6,2320],[28.7,2329],[28.8,2337],[28.9,2346],[29.0,2354],[29.1,2363],[29.2,2372],[29.3,2380],[29.4,2389],[29.5,2397],[29.6,2406],[29.7,2414],[29.8,2423],[29.9,2431],[30.0,2440],[30.1,2449],[30.2,2457],[30.3,2466],[30.4,2474],[30.5,2483],[30.6,2491],[30.7,2500],[30.8,2508],[30.9,2517],[31.0,2526],[31.1,2534],[31.2,2543],[31.3,2551],[31.4,2560],[31.5,2568],[31.6,2577],[31.7,2586],[31.8,2594],[31.9,2603],[32.0,2611],[32.1,2620],[32.2,2628],[32.3,2637],[32.4,2645],[32.5,2654],[32.6,2663],[32.7,2671],[32.8,2680],[32.9,2688],[33.0,2697],[33.1,2705],[33.2,2714],[33.3,2722],[33.4,2731],[33.5,2740],[33.6,2748],[33.7,2757],[33.8,2765],[33.9,2774],[34.0,2782],[34.1,2791],[34.2,2799],[34.3,2808],[34.4,2817],[34.5,2825],[34.6,2834],[34.7,2842],[34.8,2851],[34.9,2859],[35.0,2868],[35.1,2876],[35.2,2885],[35.3,2894],[35.4,2902],[35.5,2911],[35.6,2919],[35.7,2928],[35.8,2936],[35.9,2945],[36.0,2954],[36.1,2962],[36.2,2971],[36.3,2979],[36.4,2988],[36.5,2996],[36.6,3005],[36.7,3013],[36.8,3022],[36.9,3031],[37.0,3039],[37.1,3048],[37.2,3056],[37.3,3065],[37.4,3073],[37.5,3082],[37.6,3090],[37.7,3099],[37.8,3108],[37.9,3116],[38.0,3125],[38.1,3133],[38.2,3142],[38.3,3150],[38.4,3159],[38.5,3167],[38.6,3176],[38.7,3185],[38.8,3193],[38.9,3202],[39.0,3210],[39.1,3219],[39.2,3227],[39.3,3236],[39.4,3245],[39.5,3253],[39.6,3262],[39.7,3270],[39.8,3279],[39.9,3287],[40.0,3296],[40.1,3304],[40.2,3313],[40.3,3322],[40.4,3330],[40.5,3339],[40.6,3347],[40.7,3356],[40.8,3364],[40.9,3373],[41.0,3381],[41.1,3390],[41.2,3399],[41.3,3407],[41.4,3416],[41.5,3424],[41.6,3433]];r.forEach(([k,v])=>{T_HIGASHIMATSUYAMA[Math.round(k*10)/10]=v;});})();
+
+const SITES = {
+  itochu_kanagawa:{name:'伊藤忠工業ガス（神奈川）',unit:'mAq',step:0.1,min:0.1,max:5.2,table:T_ITOCHU,lookup:(t,v)=>{const k=Math.round(v*10)/10;return t[k]??null;}},
+  sumihara:{name:'住原冷熱システム',unit:'mmAq',step:50,min:50,max:4200,table:T_SUMIHARA,lookup:(t,v)=>{const k=Math.round(v/50)*50;return t[k]??null;}},
+  tokyokoatsu_keiyogc:{name:'東京高圧 京葉GC',unit:'mmAq',step:50,min:50,max:3700,table:T_KEIYOGC,lookup:(t,v)=>{const k=Math.round(v/50)*50;return t[k]??null;}},
+  keiyogascenter:{name:'京葉ガスセンター',unit:'mmAq',step:50,min:3750,max:6600,table:T_KEIYO_GAS,lookup:(t,v)=>{const k=Math.round(v/50)*50;return t[k]??null;}},
+  maekawa:{name:'前川製作所',unit:'kPa',step:0.5,min:0.5,max:47.0,table:T_MAEKAWA,lookup:(t,v)=>{const k=Math.round(v*2)/2;return t[k]??null;}},
+  tokyosanso:{name:'東京酸素',unit:'mm',step:10,min:0,max:4550,table:T_TOKYOSANSO,lookup:(t,v)=>{const k=Math.round(v/10)*10;return t[k]??null;}},
+  tokai_ibaraki:{name:'TOKAI 茨城',unit:'mm',step:10,min:510,max:5000,table:T_TOKAI,lookup:(t,v)=>{const k=Math.round(v/10)*10;return t[k]??null;}},
+  shimakyu_sendai:{name:'シマキュー仙台',unit:'mm',step:10,min:10,max:4200,table:T_SHIMAKYU,lookup:(t,v)=>{const k=Math.round(v/10)*10;return t[k]??null;}},
+  tokyokoatsu_higashimatsuyama:{name:'東京高圧 東松山',unit:'kPa',step:0.1,min:0.1,max:41.6,table:T_HIGASHIMATSUYAMA,lookup:(t,v)=>{const k=Math.round(v*10)/10;return t[k]??null;}}
+};
+
+let currentSite = 'itochu_kanagawa';
+let calcResult = null;
+
+// 今日の日付をデフォルト設定
+window.onload = () => {
+  const today = new Date();
+  const y = today.getFullYear();
+  const m = String(today.getMonth()+1).padStart(2,'0');
+  const d = String(today.getDate()).padStart(2,'0');
+  document.getElementById('slipDate').value = `${y}-${m}-${d}`;
+};
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    b.classList.toggle('active', (i===0&&tab==='input')||(i===1&&tab==='slip'));
+  });
+  document.getElementById('tab-input').classList.toggle('active', tab==='input');
+  document.getElementById('tab-slip').classList.toggle('active', tab==='slip');
+  if(tab==='slip') renderSlip();
+}
+
+function onSiteChange() {
+  currentSite = document.getElementById('siteSelect').value;
+  const s = SITES[currentSite];
+  ['unitLabel','unitLabel2'].forEach(id=>document.getElementById(id).textContent=s.unit);
+  document.getElementById('before').step = s.step;
+  document.getElementById('after').step = s.step;
+  document.getElementById('infoUnit').textContent = s.unit;
+  document.getElementById('infoRange').textContent = `${s.min}〜${s.max}`;
+  resetAll();
+}
+
+function onInput() {
+  const s = SITES[currentSite];
+  const bVal = parseFloat(document.getElementById('before').value);
+  const aVal = parseFloat(document.getElementById('after').value);
+  updateConv('beforeM3', bVal, s);
+  updateConv('afterM3', aVal, s);
+  if (!isNaN(bVal) && !isNaN(aVal)) calculate(bVal, aVal, s);
+  else clearResults();
+}
+
+function updateConv(id, val, s) {
+  const el = document.getElementById(id);
+  if (isNaN(val)) { el.textContent='－'; return; }
+  const m3 = s.lookup(s.table, val);
+  el.innerHTML = m3!==null ? `→ ${Number(m3).toLocaleString()} m³` : '<span style="color:#ff4d4d">範囲外</span>';
+}
+
+function calculate(bVal, aVal, s) {
+  const err = document.getElementById('errorMsg');
+  const bM3 = s.lookup(s.table, bVal);
+  const aM3 = s.lookup(s.table, aVal);
+  if (bM3===null||aM3===null) { err.style.display='block'; err.textContent='⚠ 換算表の範囲外の値が含まれています'; clearResults(); calcResult=null; return; }
+  if (Number(aM3)<=Number(bM3)) { err.style.display='block'; err.textContent='⚠ 充填後の液面は充填前より大きい値を入力してください'; clearResults(); calcResult=null; return; }
+  err.style.display='none';
+  const fill = Number(aM3)-Number(bM3);
+  // kg：小数点以下が少しでもあれば切り上げ
+  const kg = Math.ceil(fill / 0.632);
+  // 充填量：入力目盛の差分（換算前の単位）
+  const lvDiff = aVal - bVal;
+  const decB = (String(bVal).split('.')[1] || '').length;
+  const decA = (String(aVal).split('.')[1] || '').length;
+  const lvDiffStr = lvDiff.toFixed(Math.max(decB, decA));
+  calcResult = { bM3:Number(bM3), aM3:Number(aM3), fill, lvDiffStr, kg,
+    bVal, aVal, unit: s.unit, siteName: s.name };
+  setResult('r_before', bM3, 'm³');
+  setResult('r_after', aM3, 'm³');
+  document.getElementById('r_fill').innerHTML = `${lvDiffStr}<span class="unit">${s.unit}</span>`;
+  setResult('r_kg', kg, 'kg');
+}
+
+function setResult(id, val, unit) {
+  document.getElementById(id).innerHTML = `${Number(val).toLocaleString()}<span class="unit">${unit}</span>`;
+}
+
+function clearResults() {
+  [['r_before','m³'],['r_after','m³'],['r_fill','m³'],['r_kg','kg']].forEach(([id,u])=>{
+    document.getElementById(id).innerHTML=`－<span class="unit">${u}</span>`;
+  });
+}
+
+function resetAll() {
+  ['before','after','pressureBefore','pressureAfter','timeStart','timeEnd','slipNo','carNo','worker'].forEach(id=>{
+    const el=document.getElementById(id); if(el&&el.type!=='date') el.value='';
+  });
+  ['beforeM3','afterM3'].forEach(id=>document.getElementById(id).textContent='－');
+  document.getElementById('errorMsg').style.display='none';
+  clearResults(); calcResult=null;
+}
+
+function goToSlip() {
+  if (!calcResult) { alert('液面値を入力して計算してください'); return; }
+  switchTab('slip');
+}
+
+function renderSlip() {
+  if (!calcResult) {
+    document.getElementById('slipNoData').style.display='block';
+    document.getElementById('slipPreview').style.display='none';
+    return;
+  }
+  document.getElementById('slipNoData').style.display='none';
+  document.getElementById('slipPreview').style.display='block';
+
+  const slipNo = document.getElementById('slipNo').value || '－';
+  const dateRaw = document.getElementById('slipDate').value;
+  let dateStr = '　　年　　月　　日';
+  if (dateRaw) {
+    const [y,m,d] = dateRaw.split('-');
+    dateStr = `${y}年 ${parseInt(m)}月 ${parseInt(d)}日`;
+  }
+  const carNo = document.getElementById('carNo').value || '　';
+  const worker = document.getElementById('worker').value || '　';
+  const pBefore = document.getElementById('pressureBefore').value || '－';
+  const pAfter = document.getElementById('pressureAfter').value || '－';
+  const tStart = document.getElementById('timeStart').value || '－';
+  const tEnd = document.getElementById('timeEnd').value || '－';
+
+  document.getElementById('p_slipNo').textContent = slipNo;
+  document.getElementById('p_date').textContent = dateStr;
+  document.getElementById('p_siteName').textContent = calcResult.siteName;
+  document.getElementById('p_carNo').textContent = carNo;
+  document.getElementById('p_worker').textContent = worker;
+  document.getElementById('p_afterLv').textContent = calcResult.aVal;
+  document.getElementById('p_beforeLv').textContent = calcResult.bVal;
+  document.getElementById('p_unit1').textContent = calcResult.unit;
+  document.getElementById('p_unit2').textContent = calcResult.unit;
+  document.getElementById('p_pressureAfter').textContent = pAfter;
+  document.getElementById('p_pressureBefore').textContent = pBefore;
+  document.getElementById('p_timeEnd').textContent = tEnd;
+  document.getElementById('p_timeStart').textContent = tStart;
+  document.getElementById('p_fillLv').textContent = calcResult.lvDiffStr;
+  document.getElementById('p_fillUnit').textContent = calcResult.unit;
+  document.getElementById('p_kg').textContent = calcResult.kg.toLocaleString();
+  // 筆算スタイル：数字部分だけで桁揃え、－記号は数字の左に付加
+  const aStr = calcResult.aM3.toLocaleString();
+  const bStr = calcResult.bM3.toLocaleString();
+  const rStr = (calcResult.aM3 - calcResult.bM3).toLocaleString();
+  const maxLen = Math.max(aStr.length, bStr.length, rStr.length);
+  const sp = '\u2007'; // 数字幅スペース
+  const pad = (s) => sp.repeat(maxLen - s.length) + s;
+  const line = '─'.repeat(maxLen + 2); // 線は－＋数字分
+  document.getElementById('p_formula').innerHTML =
+    '<span style="font-family:\'Courier New\',monospace;font-size:12px;line-height:2;display:block;white-space:pre;">'
+    + '　' + pad(aStr) + '\n'        // 数字の上は揃える（－なし）
+    + '－' + pad(bStr) + '\n'        // －＋数字
+    + line + '\n'
+    + '　' + pad(rStr) + ' m³'       // 答え
+    + '</span>';
+}
+</script>
+</body>
+<!-- PWA Service Worker登録 -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(() => console.log('SW registered'))
+        .catch(e => console.log('SW error:', e));
+    });
+  }
+</script>
+</html>
